@@ -276,7 +276,11 @@ jobs:
       build-command: bun run build
 ```
 
-Before the first run, each package must already exist on npm. On npmjs.com, open the package → Settings → Trusted publisher, and add GitHub Actions with the **caller** repository and the **caller** workflow file (here `release.yml`). No `NPM_TOKEN` secret is used. Versions containing a `-` publish under the `next` dist-tag unless `dist-tag` is set.
+Before the first run, each package must already exist on npm. On npmjs.com, open the package → Settings → Trusted publisher, and add GitHub Actions with the **caller** repository and the **caller** workflow file (here `release.yml`). No `NPM_TOKEN` secret is used.
+
+- Under **Allowed actions**, select direct **`npm publish`**. Trusted publishers created since September 2026 allow only `npm stage publish` by default, and this workflow publishes directly, so without it the first run fails with a 403.
+- Add the trusted publisher shortly before the first release: npm expires a new trusted publisher that has not published within a few days.
+- `ref` must resolve to the commit that triggered the run (for example the tag release-please just created on the merged release commit), because npm's provenance names that commit. The workflow fails on a mismatch. Versions containing a `-` publish under the `next` dist-tag unless `dist-tag` is set.
 
 ### GoReleaser (Go projects)
 
