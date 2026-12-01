@@ -18,10 +18,14 @@ jobs:
       pull-requests: write
 
     steps:
+      # Scan the PR's own code. On a fork PR the head branch lives in the fork, so
+      # check out the head repository at the head commit rather than a branch name
+      # that may not exist here. Pushes scan the pushed commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.head_ref || github.ref_name }}
-          fetch-depth: 0
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
@@ -34,77 +38,107 @@ jobs:
         run: uvx semgrep scan --config="$SEMGREP_CONFIG" --json --output=semgrep-results.json
         continue-on-error: true
 
+      # Builds the report once. GitHub caps comment and issue bodies at 65,536
+      # characters, so the posted body lists findings until it reaches a safe
+      # budget and then points to the job summary, which always has the full list.
+      - name: Build findings report
+        id: report
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          uv run python3 - <<'PYEOF'
+          import json, os
+
+          BUDGET = 60000  # characters; leaves headroom under GitHub's 65,536 limit
+
+          try:
+              results = json.load(open("semgrep-results.json")).get("results", [])
+              scanned = True
+          except (OSError, ValueError):
+              results, scanned = [], False
+
+          def entry(r):
+              msg_lines = r.get("extra", {}).get("message", "").strip().splitlines()
+              msg = msg_lines[0] if msg_lines else ""
+              tag = " _(autofix available)_" if "fix" in r.get("extra", {}) else ""
+              return f"- **{r['check_id']}** — `{r['path']}:{r['start']['line']}`{tag}  \n  {msg}"
+
+          if os.environ["EVENT_NAME"] == "push":
+              trigger = (os.environ.get("COMMIT_MESSAGE") or "unknown commit").splitlines()[0]
+              header = [
+                  "## Semgrep findings introduced on main\n",
+                  f"**Triggered by:** {trigger}\n",
+                  "This likely came in via a dependency update or direct push.\n",
+              ]
+          else:
+              header = [
+                  "## Semgrep findings\n",
+                  "Semgrep does not change the branch. Fix these findings in a new commit.\n",
+              ]
+
+          entries = [entry(r) for r in results]
+          full = "\n".join(header + entries)
+
+          body_lines = list(header)
+          used = len("\n".join(body_lines))
+          shown = 0
+          for e in entries:
+              if used + len(e) + 1 > BUDGET:
+                  break
+              body_lines.append(e)
+              used += len(e) + 1
+              shown += 1
+          if shown < len(entries):
+              body_lines.append(
+                  f"\n_Showing {shown} of {len(entries)} findings. "
+                  f"The full list is in the [job summary]({os.environ['RUN_URL']})._"
+              )
+
+          with open("semgrep-body.md", "w") as f:
+              f.write("\n".join(body_lines) if entries else "")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(full if entries else "## Semgrep\n\nNo findings.\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"count={len(entries)}\nscanned={'true' if scanned else 'false'}\n")
+          PYEOF
+
       # ── PR branch flow ────────────────────────────────────────────────────
 
+      # A fork PR's token is read-only, so it can't comment. Those PRs still get the
+      # failed check and the job summary.
       - name: Comment on PR with findings
-        if: github.event_name == 'pull_request'
+        if: >-
+          github.event_name == 'pull_request'
+          && steps.report.outputs.count != '0'
+          && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          BODY=$(uv run python3 - <<'PYEOF'
-          import json, sys
-          data = json.load(open("semgrep-results.json"))
-          results = data.get("results", [])
-          if not results:
-              sys.exit(0)
-          lines = ["## Semgrep findings\n"]
-          lines.append("Semgrep does not change the branch. Fix these findings in a new commit.\n")
-          for r in results:
-              path = r["path"]
-              line = r["start"]["line"]
-              rule = r["check_id"]
-              msg = r["extra"].get("message", "").strip().splitlines()[0]
-              tag = " _(autofix available)_" if "fix" in r.get("extra", {}) else ""
-              lines.append(f"- **{rule}** — `{path}:{line}`{tag}  \n  {msg}")
-          print("\n".join(lines))
-          PYEOF
-          )
-          if [ -z "$BODY" ]; then
-            echo "No findings."
-            exit 0
-          fi
-          gh pr comment "$PR_NUMBER" --body "$BODY"
+          GH_REPO: ${{ github.repository }}
+        run: gh pr comment "$PR_NUMBER" --body-file semgrep-body.md
 
       - name: Fail on findings
         if: github.event_name == 'pull_request'
+        env:
+          COUNT: ${{ steps.report.outputs.count }}
+          SCANNED: ${{ steps.report.outputs.scanned }}
         run: |
-          COUNT=$(jq '.results | length' semgrep-results.json 2>/dev/null || echo 0)
-          if [ "$COUNT" -gt 0 ]; then
-            echo "::error::Semgrep found $COUNT issue(s). See the PR comment for details."
+          if [ "$SCANNED" != "true" ]; then
+            echo "::error::Semgrep did not produce results. See the Run Semgrep step."
+            exit 1
+          fi
+          if [ "${COUNT:-0}" -gt 0 ]; then
+            echo "::error::Semgrep found $COUNT issue(s). See the PR comment or the job summary."
             exit 1
           fi
 
       # ── Push to main flow (dependency updates, direct commits) ────────────
 
       - name: Open issue for findings on main
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.report.outputs.count != '0'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-        run: |
-          BODY=$(uv run python3 - <<'PYEOF'
-          import json, os, sys
-          data = json.load(open("semgrep-results.json"))
-          results = data.get("results", [])
-          if not results:
-              sys.exit(0)
-          trigger = os.environ.get("COMMIT_MESSAGE", "unknown commit").splitlines()[0]
-          lines = ["## Semgrep findings introduced on main\n"]
-          lines.append(f"**Triggered by:** {trigger}\n")
-          lines.append("This likely came in via a dependency update or direct push.\n")
-          for r in results:
-              path = r["path"]
-              line = r["start"]["line"]
-              rule = r["check_id"]
-              msg = r["extra"].get("message", "").strip().splitlines()[0]
-              tag = " _(autofix available)_" if "fix" in r.get("extra", {}) else ""
-              lines.append(f"- **{rule}** — `{path}:{line}`{tag}  \n  {msg}")
-          print("\n".join(lines))
-          PYEOF
-          )
-          if [ -z "$BODY" ]; then
-            echo "No findings on main."
-            exit 0
-          fi
-          gh issue create --title "Semgrep findings on main ($(date +%Y-%m-%d))" --body "$BODY" --label "security"
+          GH_REPO: ${{ github.repository }}
+        run: gh issue create --title "Semgrep findings on main ($(date +%Y-%m-%d))" --body-file semgrep-body.md --label "security"
