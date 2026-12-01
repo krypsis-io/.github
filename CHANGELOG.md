@@ -1,3 +1,10 @@
+## [1.10.3](https://github.com/krypsis-io/.github/compare/v1.10.2...v1.10.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **semgrep:** report findings without pushing autofix commits ([#106](https://github.com/krypsis-io/.github/issues/106)) ([f8ca1d6](https://github.com/krypsis-io/.github/commit/f8ca1d625e8b88474b21b3ea46a84a2b62769ccc))
+
 ## [1.10.2](https://github.com/krypsis-io/.github/compare/v1.10.1...v1.10.2) (2026-10-18)
 
 

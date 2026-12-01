@@ -16,7 +16,7 @@ All actions are SHA-pinned. Shell injection mitigations applied (env vars instea
 | `cleanup-container.yml` | Delete branch-tagged container images on branch deletion | `image-name`, `registry` |
 | `dependency-review.yml` | PR dependency change review | `fail-on-severity` |
 | `trivy.yml` | Filesystem vulnerability scan | `severity`, `scan-type` |
-| `semgrep.yml` | Static analysis with autofix and PR comments | `semgrep-config` |
+| `semgrep.yml` | Static analysis that reports findings in PR comments (and the job summary) without changing the branch. Scans the PR head, including fork PRs | `semgrep-config` |
 | `scorecard.yml` | OpenSSF Scorecard analysis with SARIF upload | `publish-results` |
 | `cleanup-preview.yml` | Vercel preview deployment cleanup | `production-keep-count` |
 | `renovate.yml` | Self-hosted Renovate dependency updates | `dry-run`, `log-level` |
@@ -35,7 +35,7 @@ on:
   pull_request:
     branches: [main]
 permissions:
-  contents: write
+  contents: read
   issues: write
   pull-requests: write
 jobs:
