@@ -114,13 +114,13 @@ jobs:
       - name: Install dependencies
         env:
           INSTALL_COMMAND: ${{ inputs.install-command }}
-        run: bash -c "$INSTALL_COMMAND"
+        run: bash -eo pipefail -c "$INSTALL_COMMAND"
 
       - name: Build
         if: inputs.build-command != ''
         env:
           BUILD_COMMAND: ${{ inputs.build-command }}
-        run: bash -c "$BUILD_COMMAND"
+        run: bash -eo pipefail -c "$BUILD_COMMAND"
 
       - name: Publish
         id: publish
@@ -154,8 +154,18 @@ jobs:
             # devDependencies are not installed by consumers, but npm publishes the
             # manifest as-is. Drop them so workspace: links never reach the registry.
             (cd "$dir" && npm pkg delete devDependencies)
-            if grep -q '"workspace:' "$dir/package.json"; then
-              echo "::error::$name has a workspace: dependency that npm cannot resolve. Bundle it or depend on a published version."
+            bad="$(node -e '
+              const pkg = require(process.argv[1]);
+              const maps = ["dependencies", "optionalDependencies", "peerDependencies"];
+              const bad = maps.flatMap((m) =>
+                Object.entries(pkg[m] ?? {})
+                  .filter(([, v]) => String(v).startsWith("workspace:"))
+                  .map(([k]) => k),
+              );
+              process.stdout.write(bad.join(" "));
+            ' "./$dir/package.json")"
+            if [ -n "$bad" ]; then
+              echo "::error::$name depends on $bad through workspace:, which npm cannot resolve. Bundle it or depend on a published version."
               exit 1
             fi
 
