@@ -1,3 +1,10 @@
+# [1.11.0](https://github.com/krypsis-io/.github/compare/v1.10.4...v1.11.0) (2026-12-01)
+
+
+### Features
+
+* **npm-publish:** reusable npm publish with trusted publishing and provenance ([#111](https://github.com/krypsis-io/.github/issues/111)) ([3c71e04](https://github.com/krypsis-io/.github/commit/3c71e047c8dd8dbfc0968fac71e1ea36b8a02e5a))
+
 ## [1.10.4](https://github.com/krypsis-io/.github/compare/v1.10.3...v1.10.4) (2026-12-01)
 
 
