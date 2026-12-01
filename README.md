@@ -11,6 +11,7 @@ All actions are SHA-pinned. Shell injection mitigations applied (env vars instea
 | `release.yml` | Semantic-release with SBOM generation | `node-version`, `generate-sbom` |
 | `release-please.yml` | release-please with a reviewable Release PR and pre-1.0 bump control | `release-type`, `bump-minor-pre-major`, `generate-sbom` |
 | `goreleaser.yml` | GoReleaser binary builds on release | `go-version-file` |
+| `npm-publish.yml` | npm publish with trusted publishing (OIDC) and provenance; skips versions already on npm | `packages`, `ref`, `build-command`, `dist-tag`, `dry-run` |
 | `container-build.yml` | Buildah multi-arch container build, push & cosign signing | `dockerfile`, `platforms`, `dockerhub-image` |
 | `cleanup-container.yml` | Delete branch-tagged container images on branch deletion | `image-name`, `registry` |
 | `dependency-review.yml` | PR dependency change review | `fail-on-severity` |
@@ -251,6 +252,31 @@ Keep `chore` hidden. Type matching ignores scope, so un-hiding `chore` to catch 
 **`release-as` is sticky.** It forces that exact version on *every* subsequent run, including after that version is already tagged — you get a fresh Release PR proposing a version that exists. Remove the key once the forced release is cut; the next run then recovers to a computed version on its own.
 
 Pushing more commits while a Release PR is open **updates that PR in place** rather than opening another, so the open PR always reflects the full set of unreleased changes.
+
+### npm publish (after release-please)
+
+```yaml
+# .github/workflows/release.yml (add to the release-please caller)
+jobs:
+  release:
+    uses: krypsis-io/.github/.github/workflows/release-please.yml@main
+    # ...
+  npm:
+    needs: release
+    if: needs.release.outputs.new-release-published == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: krypsis-io/.github/.github/workflows/npm-publish.yml@main
+    with:
+      ref: ${{ needs.release.outputs.new-release-tag }}
+      packages: packages/sdk packages/cli
+      bun-version: "1.4.4"
+      install-command: bun install --frozen-lockfile
+      build-command: bun run build
+```
+
+Before the first run, each package must already exist on npm. On npmjs.com, open the package → Settings → Trusted publisher, and add GitHub Actions with the **caller** repository and the **caller** workflow file (here `release.yml`). No `NPM_TOKEN` secret is used. Versions containing a `-` publish under the `next` dist-tag unless `dist-tag` is set.
 
 ### GoReleaser (Go projects)
 
