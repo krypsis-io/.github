@@ -42,7 +42,9 @@ jobs:
 
       # Builds the report once. Uses the runner's python3, not `uv run`: in the
       # checked-out (possibly fork) project, `uv run` could build that project and
-      # run its build hooks, which could rewrite the results before they are read. GitHub caps comment and issue bodies at 65,536
+      # run its build hooks, which could rewrite the results before they are read.
+      # -I (isolated) keeps the checkout off sys.path, so a json.py there can't
+      # shadow the standard library. GitHub caps comment and issue bodies at 65,536
       # characters, so the posted body lists findings until it reaches a safe
       # budget and then points to the job summary, which always has the full list.
       - name: Build findings report
@@ -52,7 +54,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          python3 - <<'PYEOF'
+          python3 -I - <<'PYEOF'
           import json, os
 
           BUDGET = 60000  # characters; leaves headroom under GitHub's 65,536 limit
@@ -142,7 +144,7 @@ jobs:
         env:
           REPORT_URL: ${{ steps.artifact.outputs.artifact-url }}
         run: |
-          python3 - <<'PYEOF'
+          python3 -I - <<'PYEOF'
           import os
           body = open("semgrep-body.md").read().replace("REPORT_URL", os.environ["REPORT_URL"])
           open("semgrep-body.md", "w").write(body)
