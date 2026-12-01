@@ -1,3 +1,10 @@
+## [1.10.4](https://github.com/krypsis-io/.github/compare/v1.10.3...v1.10.4) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** refresh semantic-release lockfile for undici and cross-spawn CVEs ([#112](https://github.com/krypsis-io/.github/issues/112)) ([eb57180](https://github.com/krypsis-io/.github/commit/eb5718014968993b8d9823ef3cae3f16ea7aeebb))
+
 ## [1.10.3](https://github.com/krypsis-io/.github/compare/v1.10.2...v1.10.3) (2026-12-01)
 
 
