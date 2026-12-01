@@ -104,15 +104,19 @@ jobs:
               body_lines.append(e)
               used += len(e) + 1
               shown += 1
+          # The truncation footer goes in its own file, so the artifact link is
+          # added to it alone and never to finding paths or messages.
+          footer = ""
           if shown < len(entries):
-              # REPORT_URL is replaced with the artifact link once it is uploaded.
-              body_lines.append(
-                  f"\n_Showing {shown} of {len(entries)} findings. "
-                  "The full list is in the [semgrep-report artifact](REPORT_URL)._"
+              footer = (
+                  f"\n\n_Showing {shown} of {len(entries)} findings. "
+                  "The full list is in the [semgrep-report artifact]({url})._"
               )
 
           with open("semgrep-body.md", "w") as f:
               f.write("\n".join(body_lines) if entries else "")
+          with open("semgrep-footer.txt", "w") as f:
+              f.write(footer)
           with open("semgrep-report.md", "w") as f:
               f.write(full)
 
@@ -156,8 +160,10 @@ jobs:
         run: |
           python3 -I - <<'PYEOF'
           import os
-          body = open("semgrep-body.md").read().replace("REPORT_URL", os.environ["REPORT_URL"])
-          open("semgrep-body.md", "w").write(body)
+          footer = open("semgrep-footer.txt").read()
+          if footer:
+              with open("semgrep-body.md", "a") as f:
+                  f.write(footer.format(url=os.environ["REPORT_URL"]))
           PYEOF
 
       # ── PR branch flow ────────────────────────────────────────────────────
