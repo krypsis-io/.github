@@ -95,6 +95,9 @@ jobs:
         with:
           node-version: ${{ inputs.node-version }}
           registry-url: https://registry.npmjs.org
+          # No implicit cache: it fails when the root has a packageManager field
+          # but no root lockfile, and a publish job gains nothing from it.
+          package-manager-cache: false
 
       - name: Ensure npm supports trusted publishing
         run: |
