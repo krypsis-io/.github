@@ -91,17 +91,57 @@ jobs:
               used += len(e) + 1
               shown += 1
           if shown < len(entries):
+              # REPORT_URL is replaced with the artifact link once it is uploaded.
               body_lines.append(
                   f"\n_Showing {shown} of {len(entries)} findings. "
-                  f"The full list is in the [job summary]({os.environ['RUN_URL']})._"
+                  "The full list is in the [semgrep-report artifact](REPORT_URL)._"
               )
 
           with open("semgrep-body.md", "w") as f:
               f.write("\n".join(body_lines) if entries else "")
+          with open("semgrep-report.md", "w") as f:
+              f.write(full)
+
+          # A job summary is capped at 1 MiB per step; stay well under it.
+          SUMMARY_BUDGET = 900_000
+          if not entries:
+              summary = "## Semgrep\n\nNo findings.\n"
+          elif len(full.encode()) <= SUMMARY_BUDGET:
+              summary = full
+          else:
+              summary = full.encode()[:SUMMARY_BUDGET].decode(errors="ignore").rsplit("\n", 1)[0]
+              summary += (
+                  f"\n\n_Truncated. All {len(entries)} findings are in the "
+                  f"semgrep-report artifact on [this run]({os.environ['RUN_URL']})._\n"
+              )
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write(full if entries else "## Semgrep\n\nNo findings.\n")
+              f.write(summary)
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"count={len(entries)}\nscanned={'true' if scanned else 'false'}\n")
+          PYEOF
+
+      # The full report, whatever its size, so a truncated comment or summary
+      # always links to the complete list.
+      - name: Upload full report
+        id: artifact
+        if: steps.report.outputs.count != '0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: semgrep-report
+          path: |
+            semgrep-report.md
+            semgrep-results.json
+          retention-days: 30
+
+      - name: Link the report in the body
+        if: steps.report.outputs.count != '0'
+        env:
+          REPORT_URL: ${{ steps.artifact.outputs.artifact-url }}
+        run: |
+          python3 - <<'PYEOF'
+          import os
+          body = open("semgrep-body.md").read().replace("REPORT_URL", os.environ["REPORT_URL"])
+          open("semgrep-body.md", "w").write(body)
           PYEOF
 
       # ── PR branch flow ────────────────────────────────────────────────────
