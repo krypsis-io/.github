@@ -1,0 +1,216 @@
+name: npm Publish
+
+# Publishes one or more packages to npm with trusted publishing (OIDC): no
+# long-lived npm token, and every version gets a provenance attestation.
+#
+# Before the first run, each package must already exist on npm (trusted
+# publishing is configured per package), and its "Trusted publisher" settings
+# on npmjs.com must name the CALLER repository and the CALLER workflow file,
+# with direct `npm publish` enabled under "Allowed actions".
+#
+# Re-runs are safe: a package whose version is already on the registry is
+# skipped, not re-published.
+
+on:
+  workflow_call:
+    inputs:
+      packages:
+        description: >-
+          Package directories to publish, separated by spaces or newlines, in
+          publish order (dependencies first). Default: the repository root.
+        type: string
+        default: "."
+      ref:
+        description: "Git ref to publish from, usually the release tag. Defaults to the triggering ref."
+        type: string
+        default: ""
+      node-version:
+        description: "Node.js version. Trusted publishing needs npm 11.5.1 or newer; older npm is upgraded."
+        type: string
+        default: "24"
+      bun-version:
+        description: "Set to install Bun (for Bun workspaces or build scripts). Empty skips Bun."
+        type: string
+        default: ""
+      install-command:
+        description: "Dependency install command."
+        type: string
+        default: "npm ci"
+      build-command:
+        description: "Build command run once before publishing. Empty skips the build."
+        type: string
+        default: ""
+      dist-tag:
+        description: >-
+          npm dist-tag. Empty means "latest" for stable versions and "next" for
+          pre-release versions (anything with a "-", such as 1.2.0-rc.1).
+        type: string
+        default: ""
+      dry-run:
+        description: "Run every step but call npm publish with --dry-run."
+        type: boolean
+        default: false
+    outputs:
+      published:
+        description: "Space-separated name@version list of packages uploaded by this run. Empty on a dry run."
+        value: ${{ jobs.publish.outputs.published }}
+      candidates:
+        description: "On a dry run, the name@version list that would have been published."
+        value: ${{ jobs.publish.outputs.candidates }}
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+      candidates: ${{ steps.publish.outputs.candidates }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+
+      # npm's provenance names the commit that triggered the run (github.sha).
+      # Building any other commit would attest to code that wasn't built, so
+      # `ref` must resolve to the triggering commit. A release tag on the merged
+      # release commit does.
+      - name: Check the ref is the triggering commit
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+          REQUESTED_REF: ${{ inputs.ref || github.ref }}
+        run: |
+          set -euo pipefail
+          head="$(git rev-parse HEAD)"
+          if [ "$head" != "$EXPECTED_SHA" ]; then
+            echo "::error::$REQUESTED_REF is $head, but this run was triggered by $EXPECTED_SHA. Provenance would name the wrong commit. Publish from a run triggered by the release commit."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          registry-url: https://registry.npmjs.org
+          # No implicit cache: it fails when the root has a packageManager field
+          # but no root lockfile, and a publish job gains nothing from it.
+          package-manager-cache: false
+
+      - name: Ensure npm supports trusted publishing
+        run: |
+          set -euo pipefail
+          current="$(npm --version)"
+          if [ "$(printf '%s\n' "11.5.1" "$current" | sort -V | head -n1)" != "11.5.1" ]; then
+            echo "npm $current is older than 11.5.1; upgrading."
+            npm install --global "npm@^11.5.1"
+          fi
+          npm --version
+
+      - if: inputs.bun-version != ''
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ inputs.bun-version }}
+
+      - name: Install dependencies
+        env:
+          INSTALL_COMMAND: ${{ inputs.install-command }}
+        run: bash -eo pipefail -c "$INSTALL_COMMAND"
+
+      - name: Build
+        if: inputs.build-command != ''
+        env:
+          BUILD_COMMAND: ${{ inputs.build-command }}
+        run: bash -eo pipefail -c "$BUILD_COMMAND"
+
+      - name: Publish
+        id: publish
+        env:
+          PACKAGES: ${{ inputs.packages }}
+          DIST_TAG: ${{ inputs.dist-tag }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -euo pipefail
+          published=""
+          candidates=""
+          for dir in $PACKAGES; do
+            if [ ! -f "$dir/package.json" ]; then
+              echo "::error::$dir/package.json not found"
+              exit 1
+            fi
+            name="$(node -p "require('./$dir/package.json').name")"
+            version="$(node -p "require('./$dir/package.json').version")"
+            private="$(node -p "Boolean(require('./$dir/package.json').private)")"
+            if [ "$private" = "true" ]; then
+              echo "::error::$name is marked private and cannot be published"
+              exit 1
+            fi
+
+            # Idempotent: skip a version that is already on the registry.
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "::notice::$name@$version is already on npm; skipping."
+              continue
+            fi
+
+            # devDependencies are not installed by consumers, but npm publishes the
+            # manifest as-is. Drop them so workspace: links never reach the registry.
+            (cd "$dir" && npm pkg delete devDependencies)
+            bad="$(node -e '
+              const pkg = require(process.argv[1]);
+              const maps = ["dependencies", "optionalDependencies", "peerDependencies"];
+              const bad = maps.flatMap((m) =>
+                Object.entries(pkg[m] ?? {})
+                  .filter(([, v]) => String(v).startsWith("workspace:"))
+                  .map(([k]) => k),
+              );
+              process.stdout.write(bad.join(" "));
+            ' "./$dir/package.json")"
+            if [ -n "$bad" ]; then
+              echo "::error::$name depends on $bad through workspace:, which npm cannot resolve. Bundle it or depend on a published version."
+              exit 1
+            fi
+
+            tag="$DIST_TAG"
+            if [ -z "$tag" ]; then
+              case "$version" in
+                *-*) tag="next" ;;
+                *) tag="latest" ;;
+              esac
+            fi
+
+            args=(publish --access public --provenance --tag "$tag")
+            if [ "$DRY_RUN" = "true" ]; then
+              args+=(--dry-run)
+            fi
+            echo "Publishing $name@$version (tag: $tag, dry run: $DRY_RUN)"
+            (cd "$dir" && npm "${args[@]}")
+            if [ "$DRY_RUN" = "true" ]; then
+              candidates="$candidates $name@$version"
+            else
+              published="$published $name@$version"
+            fi
+          done
+          published="${published# }"
+          candidates="${candidates# }"
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          echo "candidates=$candidates" >> "$GITHUB_OUTPUT"
+          {
+            echo "## npm publish"
+            echo
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "_Dry run: nothing was uploaded._"
+              echo
+              list="$candidates"
+              empty="Nothing new would be published."
+            else
+              list="$published"
+              empty="Nothing new to publish."
+            fi
+            if [ -n "$list" ]; then
+              for p in $list; do echo "- \`$p\`"; done
+            else
+              echo "$empty"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
