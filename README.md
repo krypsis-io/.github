@@ -348,7 +348,7 @@ jobs:
 
 Rootless Buildah build, multi-arch manifest, pushes to GHCR, and signs with cosign.
 
-A version tag, with or without a leading `v` (`v1.2.3` or `1.2.3`), is pushed as that tag and `latest`. Pull requests push a branch-name tag. Anything else pushes `sha-<short sha>`.
+A version tag, with or without a leading `v` (`v1.2.3`, `1.2.3`, `1.2.3-rc.1`), is pushed as that tag and `latest`. Pull requests and branch pushes push the sanitized branch name (`refs/heads/main` → `:main`). Any other ref, including a tag with `+build` metadata, pushes `sha-<short sha>`.
 
 #### With Docker Hub
 
