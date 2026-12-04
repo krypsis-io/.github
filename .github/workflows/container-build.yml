@@ -113,8 +113,15 @@ jobs:
           TAGS=""
           SUFFIX="$INPUT_TAG_SUFFIX"
 
+          # Version tags with or without a leading v (v1.2.3 or 1.2.3) count as
+          # releases. The image tag is the git tag as written.
+          RELEASE_TAG=false
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v?[0-9] ]]; then
+            RELEASE_TAG=true
+          fi
+
           # Determine tags based on trigger event
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          if [ "$RELEASE_TAG" = true ]; then
             VERSION="${GITHUB_REF#refs/tags/}"
             TAGS="${FULL_IMAGE}:${VERSION}${SUFFIX} ${FULL_IMAGE}:latest${SUFFIX}"
           elif [[ "$GITHUB_REF" == refs/pull/* ]]; then
@@ -135,7 +142,7 @@ jobs:
           # Docker Hub tags (only for tagged releases when dockerhub-image is set)
           DOCKERHUB_IMAGE="$INPUT_DOCKERHUB_IMAGE"
           DOCKERHUB_TAGS=""
-          if [ -n "$DOCKERHUB_IMAGE" ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          if [ -n "$DOCKERHUB_IMAGE" ] && [ "$RELEASE_TAG" = true ]; then
             VERSION="${GITHUB_REF#refs/tags/}"
             DOCKERHUB_TAGS="${DOCKERHUB_IMAGE}:${VERSION}${SUFFIX} ${DOCKERHUB_IMAGE}:latest${SUFFIX}"
           fi
