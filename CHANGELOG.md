@@ -1,3 +1,10 @@
+## [1.11.1](https://github.com/krypsis-io/.github/compare/v1.11.0...v1.11.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **container-build:** treat version tags without a leading v as releases ([#115](https://github.com/krypsis-io/.github/issues/115)) ([f2a708f](https://github.com/krypsis-io/.github/commit/f2a708f792f4815e1be076542608cdd0f58ec5eb))
+
 # [1.11.0](https://github.com/krypsis-io/.github/compare/v1.10.4...v1.11.0) (2026-12-01)
 
 
