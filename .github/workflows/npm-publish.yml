@@ -27,6 +27,7 @@ on:
       node-version:
         description: "Node.js version. Trusted publishing needs npm 11.5.1 or newer; older npm is upgraded."
         type: string
+        # renovate: datasource=node-version depName=node versioning=node
         default: "24"
       bun-version:
         description: "Set to install Bun (for Bun workspaces or build scripts). Empty skips Bun."

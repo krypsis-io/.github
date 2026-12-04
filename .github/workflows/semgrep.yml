@@ -38,7 +38,9 @@ jobs:
         id: scan
         env:
           SEMGREP_CONFIG: ${{ inputs.semgrep-config }}
-        run: uvx --no-config semgrep scan --config="$SEMGREP_CONFIG" --json --output=semgrep-results.json
+          # renovate: datasource=pypi depName=semgrep versioning=pep440
+          SEMGREP_VERSION: "1.188.0"
+        run: uvx --no-config "semgrep==${SEMGREP_VERSION}" scan --config="$SEMGREP_CONFIG" --json --output=semgrep-results.json
         continue-on-error: true
 
       # Builds the report once. Uses the runner's python3, not `uv run`: in the
