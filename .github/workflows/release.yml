@@ -4,9 +4,9 @@ on:
   workflow_call:
     inputs:
       node-version:
-        description: "Node.js version for semantic-release"
+        description: "Node.js version for semantic-release (v26 needs >=26.13)"
         type: string
-        default: "24"
+        default: "26"
       generate-sbom:
         description: "Generate and submit SBOM"
         type: boolean

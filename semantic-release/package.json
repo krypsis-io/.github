@@ -4,7 +4,7 @@
   "private": true,
   "description": "Pinned semantic-release toolchain used by .github/workflows/release.yml. Renovate manages versions; package-lock.json carries sha512 integrity for every package.",
   "engines": {
-    "node": ">=24"
+    "node": ">=26.13"
   },
   "dependencies": {
     "@semantic-release/changelog": "7.0.0",
@@ -14,6 +14,6 @@
     "@semantic-release/github": "12.0.11",
     "@semantic-release/release-notes-generator": "14.1.1",
     "conventional-changelog-conventionalcommits": "9.3.1",
-    "semantic-release": "25.0.9"
+    "semantic-release": "26.0.1"
   }
 }
