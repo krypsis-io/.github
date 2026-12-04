@@ -31,3 +31,11 @@ CVE-2026-140249 exp:2027-01-15
 CVE-2026-140250 exp:2027-01-15
 CVE-2026-140251 exp:2027-01-15
 CVE-2026-140252 exp:2027-01-15
+
+# mcp 1.29.0 (OAuth client could send credentials to an MCP-server-chosen authorization server),
+# fixed in mcp 1.30.0. It is a hard pin of the latest semgrep (semgrep 1.188.0 requires
+# mcp==1.29.0) in semgrep/uv.lock. Semgrep only runs mcp as a local MCP server in CI, never as an
+# OAuth client, and the previous unpinned `uvx semgrep` installed the same mcp. Remove once a
+# semgrep release moves past mcp 1.29.0 and Renovate bumps semgrep/uv.lock; the entry expires so
+# the scan fails again.
+CVE-2026-115563 exp:2027-01-15

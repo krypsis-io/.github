@@ -22,3 +22,7 @@ jobs:
         with:
           comment-summary-in-pr: always
           fail-on-severity: ${{ inputs.fail-on-severity }}
+          # mcp 1.29.0 is hard-pinned by the latest semgrep (semgrep/uv.lock); its OAuth-client flaw
+          # is not reachable from semgrep's local MCP server use. Remove once semgrep moves to
+          # mcp >= 1.30.0 (see the matching expiring entry in .trivyignore).
+          allow-ghsas: GHSA-qx49-fqc8-xw99
