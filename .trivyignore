@@ -37,5 +37,5 @@ CVE-2026-140252 exp:2027-01-15
 # mcp==1.29.0) in semgrep/uv.lock. Semgrep only runs mcp as a local MCP server in CI, never as an
 # OAuth client, and the previous unpinned `uvx semgrep` installed the same mcp. Remove once a
 # semgrep release moves past mcp 1.29.0 and Renovate bumps semgrep/uv.lock; the entry expires so
-# the scan fails again.
+# the scan fails again. Tracking: krypsis-io/.github#121 (upstream: semgrep/semgrep#11992).
 CVE-2026-115563 exp:2027-01-15
