@@ -32,13 +32,35 @@ jobs:
         with:
           enable-cache: false
 
-      # --no-config: ignore uv settings in the scanned (possibly fork) project, such
-      # as a package index that could substitute a different "semgrep".
+      # Semgrep is pinned in semgrep/uv.lock in this repo (sha256 per package, Renovate-managed).
+      # Check this repo out at the exact commit the caller's workflow resolved to, install from
+      # the lockfile into a venv outside the workspace, then delete the checkout so it is not
+      # scanned. --frozen refuses to re-resolve; --no-config ignores uv settings in the scanned
+      # (possibly fork) project, such as a package index that could substitute a different "semgrep".
+      - name: Checkout Semgrep toolchain
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: krypsis-io/.github
+          ref: ${{ github.job_workflow_sha }}
+          path: .semgrep-tooling
+          persist-credentials: false
+          sparse-checkout: semgrep
+          sparse-checkout-cone-mode: true
+
+      - name: Install Semgrep
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/semgrep-venv
+        working-directory: .semgrep-tooling/semgrep
+        run: uv sync --frozen --no-config --no-install-project
+
+      - name: Remove Semgrep toolchain checkout
+        run: rm -rf .semgrep-tooling
+
       - name: Run Semgrep
         id: scan
         env:
           SEMGREP_CONFIG: ${{ inputs.semgrep-config }}
-        run: uvx --no-config semgrep scan --config="$SEMGREP_CONFIG" --json --output=semgrep-results.json
+        run: $RUNNER_TEMP/semgrep-venv/bin/semgrep scan --config="$SEMGREP_CONFIG" --json --output=semgrep-results.json
         continue-on-error: true
 
       # Builds the report once. Uses the runner's python3, not `uv run`: in the

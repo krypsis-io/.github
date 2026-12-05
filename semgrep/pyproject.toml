@@ -1,0 +1,12 @@
+[project]
+name = "krypsis-semgrep-tooling"
+version = "0.0.0"
+description = "Pinned Semgrep toolchain used by .github/workflows/semgrep.yml. Renovate manages versions; uv.lock carries sha256 hashes for every package."
+requires-python = ">=3.10"
+dependencies = [
+    "semgrep==1.188.0",
+]
+
+[tool.uv]
+package = false
+exclude-newer = "7 days"
