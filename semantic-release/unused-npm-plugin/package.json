@@ -1,0 +1,7 @@
+{
+  "name": "@semantic-release/npm",
+  "version": "0.0.0-unused",
+  "private": true,
+  "description": "Empty stand-in. .releaserc.json does not load @semantic-release/npm.",
+  "main": "index.js"
+}

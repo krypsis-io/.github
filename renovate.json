@@ -8,6 +8,13 @@
       "matchPackageNames": ["conventional-changelog-conventionalcommits"],
       "allowedVersions": "<10",
       "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "semantic-release/unused-npm-plugin is an empty local stand-in for @semantic-release/npm, which .releaserc.json does not load. It keeps npm and its bundled tar out of the lockfile. Do not update it.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["@semantic-release/npm"],
+      "enabled": false,
+      "minimumReleaseAge": "7 days"
     }
   ]
 }
