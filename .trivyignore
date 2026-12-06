@@ -4,34 +4,6 @@
 # not untrusted input. Remove once braces ships a fix; the entry expires so the scan fails again.
 CVE-2026-93687 exp:2027-01-15
 
-# tar 7.5.22 (path traversal / file overwrite when extracting crafted archives). Fixed only in
-# tar 8.x (CVE-2026-140242 also in 7.5.24), and no npm release bundles tar >= 7.5.24 yet: npm
-# 11.21.3 and 12.2.3 both ship 7.5.22. It appears only as a bundled dependency of npm, pulled in
-# by @semantic-release/npm, which semantic-release depends on by default. .releaserc.json lists
-# its plugins explicitly and does not load @semantic-release/npm, and the release workflow
-# installs with `npm ci --ignore-scripts` using the runner's npm, so the bundled npm (and its
-# tar) never runs. npm overrides cannot replace a bundled dependency. Remove once an npm release
-# bundles tar 8 and Renovate's lockfile refresh picks it up; the entries expire so the scan fails again.
-CVE-2026-140230 exp:2027-01-15
-CVE-2026-140231 exp:2027-01-15
-CVE-2026-140234 exp:2027-01-15
-CVE-2026-140235 exp:2027-01-15
-CVE-2026-140236 exp:2027-01-15
-CVE-2026-140238 exp:2027-01-15
-CVE-2026-140239 exp:2027-01-15
-CVE-2026-140240 exp:2027-01-15
-CVE-2026-140241 exp:2027-01-15
-CVE-2026-140242 exp:2027-01-15
-CVE-2026-140244 exp:2027-01-15
-CVE-2026-140245 exp:2027-01-15
-CVE-2026-140246 exp:2027-01-15
-CVE-2026-140247 exp:2027-01-15
-CVE-2026-140248 exp:2027-01-15
-CVE-2026-140249 exp:2027-01-15
-CVE-2026-140250 exp:2027-01-15
-CVE-2026-140251 exp:2027-01-15
-CVE-2026-140252 exp:2027-01-15
-
 # mcp 1.29.0 (OAuth client could send credentials to an MCP-server-chosen authorization server),
 # fixed in mcp 1.30.0. It is a hard pin of the latest semgrep (semgrep 1.188.0 requires
 # mcp==1.29.0) in semgrep/uv.lock. Semgrep only runs mcp as a local MCP server in CI, never as an
