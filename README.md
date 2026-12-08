@@ -4,7 +4,7 @@ Shared reusable GitHub Actions workflows. Designed for use by `krypsis-io` repos
 
 All actions are SHA-pinned. Shell injection mitigations applied (env vars instead of direct `${{ }}` interpolation in `run:` blocks).
 
-`release.yml` and `semgrep.yml` install their toolchains (semantic-release, Semgrep) from lockfiles in this repo. They check this repo out at the commit the caller's `uses:` resolved to, read from the `job.workflow_repository` and `job.workflow_sha` contexts, so pinning the `uses:` ref to a SHA also pins the toolchain. Neither needs extra permissions from the caller. Those contexts are not available on GitHub Enterprise Server, where both workflows fail at the toolchain step rather than fall back to the default branch.
+`release.yml` and `semgrep.yml` install their toolchains (semantic-release, Semgrep) from lockfiles in this repo. They check out `krypsis-io/.github` at the commit the caller's `uses:` resolved to, read from the `job.workflow_sha` context, so pinning the `uses:` ref to a SHA also pins the toolchain. The repository is public, so neither workflow needs extra permissions or secrets from the caller. Those contexts are not available on GitHub Enterprise Server, where both workflows fail at the toolchain step rather than fall back to the default branch.
 
 ## Available Workflows
 
@@ -502,6 +502,8 @@ The sync and Renovate workflows require a GitHub App installed on your org. At m
 The included `sync-upstream.yml` workflow will keep the mirror up to date automatically (weekly on Mondays). You can also trigger it manually from the Actions tab.
 
 > **Note:** The sync does a hard reset to upstream, so any changes made directly to the mirror's `.github` repo will be overwritten. Place org-specific workflows in individual repos instead.
+
+`release.yml` and `semgrep.yml` fetch their toolchain lockfiles from public `krypsis-io/.github` at the mirror commit that the caller's `uses:` resolved to. This works because the mirror keeps upstream's commit SHAs, so callers of a private mirror need no token to read the mirror. A commit made only in the mirror does not exist upstream, so those two workflows fail at the toolchain checkout when called at that commit.
 
 ## Private repo compatibility
 

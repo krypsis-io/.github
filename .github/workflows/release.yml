@@ -87,23 +87,24 @@ jobs:
       # repo (sha512 integrity per package, Renovate-managed). Check this repo out at the exact
       # commit the caller's workflow resolved to, so the workflow and the lockfile always match.
       # Runs after the SBOM step so the tooling's node_modules are not scanned as project deps.
-      # job.workflow_repository and job.workflow_sha identify this reusable workflow file (the
-      # callee), not the caller. They are unset on GitHub Enterprise Server; an empty ref would make
-      # actions/checkout silently use the default branch, so fail instead.
+      # job.workflow_sha is the commit of this reusable workflow file (the callee), not the caller's.
+      # The repository stays fixed to public krypsis-io/.github so any caller's default token can
+      # read it; private mirrors are exact copies (sync-upstream.yml resets to upstream), so their
+      # shas exist here too. job.workflow_sha is unset on GitHub Enterprise Server; an empty ref
+      # would make actions/checkout silently use the default branch, so fail instead.
       - name: Resolve semantic-release toolchain commit
         env:
-          TOOLCHAIN_REPO: ${{ job.workflow_repository }}
           TOOLCHAIN_SHA: ${{ job.workflow_sha }}
         run: |
-          if [ -z "$TOOLCHAIN_REPO" ] || [ -z "$TOOLCHAIN_SHA" ]; then
-            echo "::error::job.workflow_repository or job.workflow_sha is empty; refusing to install semantic-release from the default branch."
+          if [ -z "$TOOLCHAIN_SHA" ]; then
+            echo "::error::job.workflow_sha is empty; refusing to install semantic-release from the default branch."
             exit 1
           fi
 
       - name: Checkout semantic-release toolchain
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ${{ job.workflow_repository }}
+          repository: krypsis-io/.github
           ref: ${{ job.workflow_sha }}
           path: .semantic-release-tooling
           sparse-checkout: semantic-release
