@@ -37,11 +37,25 @@ jobs:
       # the lockfile into a venv outside the workspace, then delete the checkout so it is not
       # scanned. --frozen refuses to re-resolve; --no-config ignores uv settings in the scanned
       # (possibly fork) project, such as a package index that could substitute a different "semgrep".
+      # job.workflow_sha is the commit of this reusable workflow file (the callee), not the caller's.
+      # The repository stays fixed to public krypsis-io/.github so any caller's default token can
+      # read it; private mirrors are exact copies (sync-upstream.yml resets to upstream), so their
+      # shas exist here too. job.workflow_sha is unset on GitHub Enterprise Server; an empty ref
+      # would make actions/checkout silently use the default branch, so fail instead.
+      - name: Resolve Semgrep toolchain commit
+        env:
+          TOOLCHAIN_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [ -z "$TOOLCHAIN_SHA" ]; then
+            echo "::error::job.workflow_sha is empty; refusing to install Semgrep from the default branch."
+            exit 1
+          fi
+
       - name: Checkout Semgrep toolchain
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: krypsis-io/.github
-          ref: ${{ github.job_workflow_sha }}
+          ref: ${{ job.workflow_sha }}
           path: .semgrep-tooling
           persist-credentials: false
           sparse-checkout: semgrep

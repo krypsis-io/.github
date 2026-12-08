@@ -1,0 +1,7 @@
+# actionlint v1.7.12 does not yet know the job.workflow_* context properties that GitHub
+# documents (https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context).
+# Support is pending upstream in rhysd/actionlint#707. Drop this once a release includes it.
+paths:
+  .github/workflows/{release,semgrep}.yml:
+    ignore:
+      - 'property "workflow_sha" is not defined in object type'
