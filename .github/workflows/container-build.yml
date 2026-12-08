@@ -31,6 +31,14 @@ on:
         description: "Optional suffix appended to all tags"
         type: string
         default: ""
+      latest-on-prerelease:
+        description: >-
+          Also tag a prerelease as latest. A release tag is a prerelease when
+          its version has a "-" suffix (1.2.3-rc.1) or the triggering GitHub
+          Release is marked prerelease. Set to false to push only the version
+          tag for prereleases.
+        type: boolean
+        default: true
       use-qemu:
         description: "Use QEMU emulation instead of native ARM runners (for private repos)"
         type: boolean
@@ -112,6 +120,8 @@ jobs:
           INPUT_IMAGE_NAME: ${{ inputs.image-name }}
           INPUT_TAG_SUFFIX: ${{ inputs.tag-suffix }}
           INPUT_DOCKERHUB_IMAGE: ${{ inputs.dockerhub-image }}
+          INPUT_LATEST_ON_PRERELEASE: ${{ inputs.latest-on-prerelease }}
+          EVENT_RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           REGISTRY="$INPUT_REGISTRY"
           IMAGE="$INPUT_IMAGE_NAME"
@@ -136,10 +146,22 @@ jobs:
             RELEASE_TAG=true
           fi
 
+          # A prerelease gets :latest only when latest-on-prerelease is true
+          # (the default). Stable releases always get it.
+          TAG_LATEST=true
+          if [ "$RELEASE_TAG" = true ] \
+            && { [[ "$REF_TAG" == *-* ]] || [ "$EVENT_RELEASE_PRERELEASE" = true ]; } \
+            && [ "$INPUT_LATEST_ON_PRERELEASE" != true ]; then
+            TAG_LATEST=false
+          fi
+
           # Determine tags based on trigger event
           if [ "$RELEASE_TAG" = true ]; then
             VERSION="${GITHUB_REF#refs/tags/}"
-            TAGS="${FULL_IMAGE}:${VERSION}${SUFFIX} ${FULL_IMAGE}:latest${SUFFIX}"
+            TAGS="${FULL_IMAGE}:${VERSION}${SUFFIX}"
+            if [ "$TAG_LATEST" = true ]; then
+              TAGS="${TAGS} ${FULL_IMAGE}:latest${SUFFIX}"
+            fi
           elif [[ "$GITHUB_REF" == refs/pull/* ]]; then
             BRANCH="${GITHUB_HEAD_REF//\//-}"
             BRANCH="${BRANCH//[^a-zA-Z0-9._-]/-}"
@@ -160,7 +182,10 @@ jobs:
           DOCKERHUB_TAGS=""
           if [ -n "$DOCKERHUB_IMAGE" ] && [ "$RELEASE_TAG" = true ]; then
             VERSION="${GITHUB_REF#refs/tags/}"
-            DOCKERHUB_TAGS="${DOCKERHUB_IMAGE}:${VERSION}${SUFFIX} ${DOCKERHUB_IMAGE}:latest${SUFFIX}"
+            DOCKERHUB_TAGS="${DOCKERHUB_IMAGE}:${VERSION}${SUFFIX}"
+            if [ "$TAG_LATEST" = true ]; then
+              DOCKERHUB_TAGS="${DOCKERHUB_TAGS} ${DOCKERHUB_IMAGE}:latest${SUFFIX}"
+            fi
           fi
           echo "dockerhub-tags=$DOCKERHUB_TAGS" >> "$GITHUB_OUTPUT"
 
