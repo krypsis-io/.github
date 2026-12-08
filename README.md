@@ -352,6 +352,12 @@ Rootless Buildah build, multi-arch manifest, pushes to GHCR, and signs with cosi
 
 A version tag, with or without a leading `v` (`v1.2.3`, `1.2.3`, `1.2.3-rc.1`), is pushed as that tag and `latest`. Pull requests and branch pushes push the sanitized branch name (`refs/heads/main` → `:main`). Any other ref, including a tag with `+build` metadata, pushes `sha-<short sha>`.
 
+The caller must grant `contents: read`, `packages: write` and `id-token: write` (the last for the keyless cosign signature). Each job in the workflow asks only for the subset it uses.
+
+`build-args` takes one `KEY=VALUE` per line, and each line is passed to buildah as a single argument. Spaces in a value need no quoting; a value wrapped in matching quotes (`KEY="a b"`) has them removed. Nothing else is expanded, so `$VAR` stays literal: use a `${{ }}` expression in the caller instead.
+
+Each per-platform build job times out after `build-timeout-minutes` (default 120). The other jobs have fixed, shorter timeouts.
+
 #### With Docker Hub
 
 ```yaml
