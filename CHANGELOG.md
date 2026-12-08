@@ -1,3 +1,17 @@
+# [1.12.0](https://github.com/krypsis-io/.github/compare/v1.11.1...v1.12.0) (2026-12-08)
+
+
+### Bug Fixes
+
+* **container-build:** run buildah without eval and set job permissions and timeouts ([#130](https://github.com/krypsis-io/.github/issues/130)) ([920025f](https://github.com/krypsis-io/.github/commit/920025f503afafb186aeaaf3dbd482feebe0ac5e))
+* **semgrep:** check out the toolchain at the pinned commit, not main ([#132](https://github.com/krypsis-io/.github/issues/132)) ([c251922](https://github.com/krypsis-io/.github/commit/c2519222bce4cd39b890d0897b990c6d1a3fd7ef))
+
+
+### Features
+
+* **container-build:** add latest-on-prerelease to keep :latest off prereleases ([#131](https://github.com/krypsis-io/.github/issues/131)) ([a8a1717](https://github.com/krypsis-io/.github/commit/a8a171701e8780942f0837cb94515926cf03b440))
+* **sign-release-assets:** sign existing release assets with keyless cosign ([#127](https://github.com/krypsis-io/.github/issues/127)) ([459cf50](https://github.com/krypsis-io/.github/commit/459cf500b93ea8b774a4cf6a3e3286a99505e268))
+
 ## [1.11.1](https://github.com/krypsis-io/.github/compare/v1.11.0...v1.11.1) (2026-12-04)
 
 
