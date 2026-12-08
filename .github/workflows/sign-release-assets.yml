@@ -78,16 +78,38 @@ jobs:
             exit 1
           fi
 
+          # Bundles are written next to the downloaded assets and uploaded with
+          # --clobber, so a requested name that is another requested name plus
+          # the suffix would be overwritten by that bundle and then replace the
+          # real release asset. Reject that, and duplicates, before downloading.
+          declare -A requested=()
+          for name in "${names[@]}"; do
+            if [ -n "${requested[$name]+x}" ]; then
+              echo "::error::'$name' is listed more than once in files"
+              exit 1
+            fi
+            requested[$name]=1
+          done
+          for name in "${names[@]}"; do
+            if [ -n "${requested[${name}${BUNDLE_SUFFIX}]+x}" ]; then
+              echo "::error::'${name}${BUNDLE_SUFFIX}' is listed in files but is also the bundle name for '$name'; signing would overwrite that release asset"
+              exit 1
+            fi
+          done
+
           # Fails when the tag has no release, so nothing is ever created.
           if ! gh release view "$TAG" --json tagName > /dev/null; then
             echo "::error::No release exists for tag $TAG. This workflow signs assets of an existing release and never creates one."
             exit 1
           fi
 
+          # The delimiter starts with '-', which no valid asset name can, and is
+          # random, so no name can end the multiline output early.
+          delim="-names-end-$(openssl rand -hex 16)"
           {
-            echo "names<<EOF"
+            echo "names<<$delim"
             printf '%s\n' "${names[@]}"
-            echo "EOF"
+            echo "$delim"
           } >> "$GITHUB_OUTPUT"
 
       - name: Download the assets

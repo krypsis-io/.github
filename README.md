@@ -409,7 +409,7 @@ jobs:
 | Input | Default | Description |
 |-------|---------|-------------|
 | `tag` | _(required)_ | Tag of the existing release. The workflow fails if the tag has no release; it never creates one. |
-| `files` | `SHA256SUMS` | Newline-separated asset names to sign. Exact names only: letters, digits, `.`, `_`, `+`, `-`, with no paths or wildcards. The workflow fails if any is missing from the release. |
+| `files` | `SHA256SUMS` | Newline-separated asset names to sign. Exact names only: letters, digits, `.`, `_`, `+`, `-`, with no paths or wildcards. The workflow fails if any is missing from the release, listed twice, or equal to another listed name plus `bundle-suffix` (its bundle would overwrite that asset). |
 | `bundle-suffix` | `.sigstore.json` | Appended to each asset name to name its bundle. |
 
 The calling job must grant `contents: write` (download and upload release assets) and `id-token: write` (the keyless signature). The workflow checks out nothing. Bundles are uploaded with `--clobber`, so a re-run replaces them. Each bundle is verified before upload, and the job summary shows the certificate identity.
@@ -423,9 +423,11 @@ cosign verify-blob SHA256SUMS \
   --bundle SHA256SUMS.sigstore.json \
   --certificate-identity 'https://github.com/krypsis-io/.github/.github/workflows/sign-release-assets.yml@<ref>' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-github-workflow-repository OWNER/REPO
-sha256sum -c --ignore-missing SHA256SUMS   # macOS: shasum -a 256 -c
+  --certificate-github-workflow-repository OWNER/REPO \
+  && sha256sum -c --ignore-missing SHA256SUMS   # macOS: shasum -a 256 -c
 ```
+
+The `&&` matters: the checksum check proves a download matches `SHA256SUMS`, but only the signature check proves `SHA256SUMS` itself is genuine. Run as two separate commands, a failed signature check can scroll past while the checksum check still prints `OK` against a tampered `SHA256SUMS`.
 
 `<ref>` is exactly what follows `@` in the caller's `uses:` line, expanded: `refs/heads/main` for `@main`, `refs/tags/v1.12.0` for `@v1.12.0`, or the full 40-character commit sha when pinned by sha. To publish one command that survives pin bumps, match the path and keep the repository check:
 
