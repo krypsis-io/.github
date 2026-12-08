@@ -103,8 +103,10 @@ jobs:
           mkdir -p "$dir"
           while IFS= read -r name; do
             [ -z "$name" ] && continue
-            gh release download "$TAG" --dir "$dir" --pattern "$name"
-            if [ ! -f "$dir/$name" ]; then
+            # gh exits non-zero when no asset matches, so catch that here
+            # (set -e would stop the step without naming the asset).
+            if ! gh release download "$TAG" --dir "$dir" --pattern "$name" \
+              || [ ! -f "$dir/$name" ]; then
               echo "::error::Release $TAG has no asset named $name"
               exit 1
             fi
