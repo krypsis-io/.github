@@ -1,0 +1,169 @@
+name: Sign Release Assets
+
+# Signs files already attached to an existing GitHub Release with keyless
+# cosign, and attaches one Sigstore bundle per file to the same release.
+#
+# The release must exist before this runs; the workflow never creates one.
+# Signing a checksum file (the default, SHA256SUMS) covers every file it lists.
+#
+# The certificate identity is THIS workflow at the ref the caller used, for
+# example https://github.com/krypsis-io/.github/.github/workflows/sign-release-assets.yml@<sha>,
+# and the calling repository is recorded in the certificate's GitHub workflow
+# repository extension. The README shows how to verify a download.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Tag of the existing release whose assets are signed."
+        type: string
+        required: true
+      files:
+        description: >-
+          Newline-separated names of release assets to sign. Each name is an
+          exact asset name (letters, digits, '.', '_', '+', '-'; no paths or
+          wildcards).
+        type: string
+        default: "SHA256SUMS"
+      bundle-suffix:
+        description: "Suffix appended to each asset name to name its Sigstore bundle."
+        type: string
+        default: ".sigstore.json"
+
+permissions: {}
+
+jobs:
+  sign:
+    name: Sign release assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # download and upload release assets
+      id-token: write # keyless cosign signature
+    steps:
+      - name: Check inputs and the release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          FILES: ${{ inputs.files }}
+          BUNDLE_SUFFIX: ${{ inputs.bundle-suffix }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAG" ]; then
+            echo "::error::tag is empty"
+            exit 1
+          fi
+          valid='^[A-Za-z0-9_][A-Za-z0-9._+-]*$'
+          if [[ ! "$BUNDLE_SUFFIX" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+            echo "::error::bundle-suffix may contain only letters, digits, '.', '_', '+' and '-'"
+            exit 1
+          fi
+
+          names=()
+          while IFS= read -r line; do
+            # Trim surrounding whitespace.
+            name="${line#"${line%%[![:space:]]*}"}"
+            name="${name%"${name##*[![:space:]]}"}"
+            [ -z "$name" ] && continue
+            if [[ ! "$name" =~ $valid ]]; then
+              echo "::error::'$name' is not a plain asset name (letters, digits, '.', '_', '+', '-'; starting with a letter, digit or '_')"
+              exit 1
+            fi
+            names+=("$name")
+          done <<< "$FILES"
+          if [ "${#names[@]}" -eq 0 ]; then
+            echo "::error::files lists no asset names"
+            exit 1
+          fi
+
+          # Fails when the tag has no release, so nothing is ever created.
+          if ! gh release view "$TAG" --json tagName > /dev/null; then
+            echo "::error::No release exists for tag $TAG. This workflow signs assets of an existing release and never creates one."
+            exit 1
+          fi
+
+          {
+            echo "names<<EOF"
+            printf '%s\n' "${names[@]}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download the assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          NAMES: ${{ steps.check.outputs.names }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/release-assets"
+          rm -rf "$dir"
+          mkdir -p "$dir"
+          while IFS= read -r name; do
+            [ -z "$name" ] && continue
+            gh release download "$TAG" --dir "$dir" --pattern "$name"
+            if [ ! -f "$dir/$name" ]; then
+              echo "::error::Release $TAG has no asset named $name"
+              exit 1
+            fi
+          done <<< "$NAMES"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # renovate: datasource=github-releases depName=sigstore/cosign
+          cosign-release: v3.1.6
+
+      - name: Sign
+        env:
+          NAMES: ${{ steps.check.outputs.names }}
+          BUNDLE_SUFFIX: ${{ inputs.bundle-suffix }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release-assets"
+          while IFS= read -r name; do
+            [ -z "$name" ] && continue
+            echo "Signing $name"
+            cosign sign-blob --yes --bundle "${name}${BUNDLE_SUFFIX}" "$name"
+            # Check the bundle against this workflow and the calling repository
+            # before anything is uploaded.
+            cosign verify-blob "$name" \
+              --bundle "${name}${BUNDLE_SUFFIX}" \
+              --certificate-identity-regexp '/\.github/workflows/sign-release-assets\.yml@' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-github-workflow-repository "$GITHUB_REPOSITORY"
+          done <<< "$NAMES"
+
+      - name: Upload the bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          NAMES: ${{ steps.check.outputs.names }}
+          BUNDLE_SUFFIX: ${{ inputs.bundle-suffix }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release-assets"
+          bundles=()
+          while IFS= read -r name; do
+            [ -z "$name" ] && continue
+            bundles+=("${name}${BUNDLE_SUFFIX}")
+          done <<< "$NAMES"
+          gh release upload "$TAG" "${bundles[@]}" --clobber
+
+          # Shown in the summary so callers can copy the exact identity to verify against.
+          identity="$(jq -r '(.verificationMaterial.certificate.rawBytes // .verificationMaterial.x509CertificateChain.certificates[0].rawBytes) // empty' "${bundles[0]}" \
+            | base64 -d \
+            | openssl x509 -inform DER -noout -ext subjectAltName 2> /dev/null \
+            | sed -n 's/^ *URI://p')" || identity="(could not read it from the bundle)"
+          {
+            echo "## Signed release assets"
+            echo
+            echo "Release \`$TAG\` in \`$GITHUB_REPOSITORY\`:"
+            echo
+            for b in "${bundles[@]}"; do echo "- \`$b\`"; done
+            echo
+            echo "Certificate identity: \`$identity\`"
+          } >> "$GITHUB_STEP_SUMMARY"

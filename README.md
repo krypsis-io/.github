@@ -14,6 +14,7 @@ All actions are SHA-pinned. Shell injection mitigations applied (env vars instea
 | `npm-publish.yml` | npm publish with trusted publishing (OIDC) and provenance; skips versions already on npm | `packages`, `ref`, `build-command`, `dist-tag`, `dry-run` |
 | `container-build.yml` | Buildah multi-arch container build, push & cosign signing | `dockerfile`, `platforms`, `dockerhub-image` |
 | `cleanup-container.yml` | Delete branch-tagged container images on branch deletion | `image-name`, `registry` |
+| `sign-release-assets.yml` | Keyless cosign signatures for files attached to an existing GitHub Release | `tag`, `files`, `bundle-suffix` |
 | `dependency-review.yml` | PR dependency change review | `fail-on-severity` |
 | `trivy.yml` | Filesystem vulnerability scan | `severity`, `scan-type` |
 | `semgrep.yml` | Static analysis that reports findings in PR comments (and the job summary) without changing the branch. Scans the PR head, including fork PRs | `semgrep-config` |
@@ -379,6 +380,60 @@ jobs:
 ```
 
 Deletes branch-tagged container images from GHCR when a branch is deleted.
+
+### Sign release assets
+
+Signs files that are already attached to a GitHub Release with keyless cosign, and attaches one Sigstore bundle per file (`<file>.sigstore.json`) to the same release. Sign a checksum file, such as the default `SHA256SUMS`, and that one signature covers every file it lists.
+
+```yaml
+# .github/workflows/binaries.yml
+name: Binaries
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  build:
+    # ... builds the files and uploads them, with SHA256SUMS, to the release
+  sign:
+    needs: build
+    permissions:
+      contents: write
+      id-token: write
+    uses: krypsis-io/.github/.github/workflows/sign-release-assets.yml@main
+    with:
+      tag: ${{ github.event.release.tag_name }}
+```
+
+| Input | Default | Description |
+|-------|---------|-------------|
+| `tag` | _(required)_ | Tag of the existing release. The workflow fails if the tag has no release; it never creates one. |
+| `files` | `SHA256SUMS` | Newline-separated asset names to sign. Exact names only: letters, digits, `.`, `_`, `+`, `-`, with no paths or wildcards. The workflow fails if any is missing from the release. |
+| `bundle-suffix` | `.sigstore.json` | Appended to each asset name to name its bundle. |
+
+The calling job must grant `contents: write` (download and upload release assets) and `id-token: write` (the keyless signature). The workflow checks out nothing. Bundles are uploaded with `--clobber`, so a re-run replaces them. Each bundle is verified before upload, and the job summary shows the certificate identity.
+
+#### Verifying a download
+
+For a reusable workflow, the certificate identity is **this shared workflow at the ref the caller used**, not the caller's workflow. The calling repository is recorded separately, so check it with `--certificate-github-workflow-repository`:
+
+```sh
+cosign verify-blob SHA256SUMS \
+  --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity 'https://github.com/krypsis-io/.github/.github/workflows/sign-release-assets.yml@<ref>' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository OWNER/REPO
+sha256sum -c --ignore-missing SHA256SUMS   # macOS: shasum -a 256 -c
+```
+
+`<ref>` is exactly what follows `@` in the caller's `uses:` line, expanded: `refs/heads/main` for `@main`, `refs/tags/v1.12.0` for `@v1.12.0`, or the full 40-character commit sha when pinned by sha. To publish one command that survives pin bumps, match the path and keep the repository check:
+
+```sh
+  --certificate-identity-regexp '^https://github\.com/krypsis-io/\.github/\.github/workflows/sign-release-assets\.yml@'
+```
+
+Add `--certificate-github-workflow-ref refs/tags/<tag>` to also require that the signature came from the run for that release tag. A private mirror signs as its own org (`your-org/.github/...`), so use that in the identity.
 
 ### OpenSSF Scorecard
 
