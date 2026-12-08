@@ -39,6 +39,10 @@ on:
         description: "Optional Docker Hub image name (e.g. docker.io/user/repo). If empty, Docker Hub is skipped."
         type: string
         default: ""
+      build-timeout-minutes:
+        description: "Timeout for each per-platform build job. Raise it for slow builds, such as arm64 under QEMU."
+        type: number
+        default: 120
     secrets:
       REGISTRY_USERNAME:
         required: false
@@ -53,10 +57,17 @@ on:
         required: false
         description: "Docker Hub access token (required if dockerhub-image is set)"
 
+# Callers must grant contents: read, packages: write and id-token: write (the
+# last for the keyless cosign signature). Each job below asks only for what it
+# uses.
+permissions: {}
+
 jobs:
   prepare:
     name: Prepare Build Matrix
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       image: ${{ steps.meta.outputs.image }}
@@ -161,11 +172,17 @@ jobs:
     name: Build (${{ matrix.arch }})
     needs: prepare
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ inputs.build-timeout-minutes }}
+    permissions:
+      contents: read # check out the build context
+      packages: write # push the per-platform image
     strategy:
       matrix:
         include: ${{ fromJson(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install QEMU for cross-platform emulation
         if: inputs.use-qemu && matrix.arch != 'amd64'
@@ -196,23 +213,38 @@ jobs:
           INPUT_BUILD_ARGS: ${{ inputs.build-args }}
           INPUT_CONTEXT: ${{ inputs.context }}
         run: |
+          set -euo pipefail
           FULL_STAGING_TAG="${STAGING_TAG}-${MATRIX_ARCH}"
 
-          BUILD_CMD="buildah build \
-            --platform ${MATRIX_PLATFORM} \
-            --format oci \
-            -f ${INPUT_DOCKERFILE} \
-            -t ${FULL_STAGING_TAG}"
+          # Built as an array and run directly, never through eval, so no input
+          # is parsed by the shell.
+          BUILD_CMD=(buildah build
+            --platform "$MATRIX_PLATFORM"
+            --format oci
+            -f "$INPUT_DOCKERFILE"
+            -t "$FULL_STAGING_TAG")
 
-          # Add build args
-          if [ -n "$INPUT_BUILD_ARGS" ]; then
-            while IFS= read -r arg; do
-              [ -n "$arg" ] && BUILD_CMD="$BUILD_CMD --build-arg $arg"
-            done <<< "$INPUT_BUILD_ARGS"
-          fi
+          # One build arg per line, passed as a single argument. A value wrapped
+          # in matching double or single quotes (KEY="a b") has them removed, as
+          # the shell used to; nothing else in it is expanded.
+          while IFS= read -r arg || [ -n "$arg" ]; do
+            # Trim surrounding whitespace (and a CR from CRLF input).
+            arg="${arg#"${arg%%[![:space:]]*}"}"
+            arg="${arg%"${arg##*[![:space:]]}"}"
+            [ -z "$arg" ] && continue
+            if [[ "$arg" == *=* ]]; then
+              key="${arg%%=*}"
+              value="${arg#*=}"
+              if [[ "$value" =~ ^\"(.*)\"$ ]] || [[ "$value" =~ ^\'(.*)\'$ ]]; then
+                value="${BASH_REMATCH[1]}"
+              fi
+              arg="${key}=${value}"
+            fi
+            BUILD_CMD+=(--build-arg "$arg")
+          done <<< "$INPUT_BUILD_ARGS"
 
-          BUILD_CMD="$BUILD_CMD ${INPUT_CONTEXT}"
-          eval "$BUILD_CMD"
+          BUILD_CMD+=("$INPUT_CONTEXT")
+          "${BUILD_CMD[@]}"
 
           # Push per-platform image to registry
           buildah push "${FULL_STAGING_TAG}" "docker://${FULL_STAGING_TAG}"
@@ -221,6 +253,10 @@ jobs:
     name: Create & Push Manifest
     needs: [prepare, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      packages: write # push the manifest and the cosign signature
+      id-token: write # keyless cosign signature
     steps:
       - name: Login to registry
         env:
