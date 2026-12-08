@@ -4,6 +4,8 @@ Shared reusable GitHub Actions workflows. Designed for use by `krypsis-io` repos
 
 All actions are SHA-pinned. Shell injection mitigations applied (env vars instead of direct `${{ }}` interpolation in `run:` blocks).
 
+`release.yml` and `semgrep.yml` install their toolchains (semantic-release, Semgrep) from lockfiles in this repo. They check this repo out at the commit the caller's `uses:` resolved to, read from the `job.workflow_repository` and `job.workflow_sha` contexts, so pinning the `uses:` ref to a SHA also pins the toolchain. Neither needs extra permissions from the caller. Those contexts are not available on GitHub Enterprise Server, where both workflows fail at the toolchain step rather than fall back to the default branch.
+
 ## Available Workflows
 
 | Workflow | Description | Key Inputs |
