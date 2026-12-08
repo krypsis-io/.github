@@ -365,6 +365,20 @@ jobs:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 ```
 
+#### Prereleases
+
+By default a prerelease is tagged `latest` like any other release. Set `latest-on-prerelease: false` to push only its version tag (on GHCR and Docker Hub alike), so `latest` keeps pointing at the newest stable release:
+
+```yaml
+jobs:
+  build:
+    uses: krypsis-io/.github/.github/workflows/container-build.yml@main
+    with:
+      latest-on-prerelease: false
+```
+
+A release tag counts as a prerelease when its version has a `-` suffix (`1.2.3-rc.1`, `v2.0.0-beta.1`) or when the run was triggered by a GitHub Release marked as a prerelease.
+
 ### Container cleanup
 
 ```yaml
